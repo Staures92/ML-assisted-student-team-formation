@@ -1,0 +1,1055 @@
+---
+title: "Team formation dashboard: who should work with whom?"
+output:
+  html_document:
+    theme:
+      version: 5
+    self_contained: true
+    mathjax: null
+---
+
+```{r setup, include=FALSE}
+# ============================================================
+# TEAM FORMATION DASHBOARD
+# ============================================================
+
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE
+)
+
+library(bslib)
+library(plotly)
+library(DT)
+library(htmltools)
+
+# Run the main analysis
+source("team_profiles.R", local = knitr::knit_global())
+
+# ------------------------------------------------------------
+# Colours
+# ------------------------------------------------------------
+
+col_profile <- c( 
+"Quant-heavy" = "#730761", 
+"Communicators" = "#93bc0b",
+"Finance/ESG domain" = "#01442d"
+)
+
+col_role <- c(
+  "Coder" = "#257de0",
+  "Presenter" = "#f47230",
+  "Finance/ESG analyst" = "#00b894",
+  "Project lead" = "#f2a600"
+)
+
+skill_names <- c(
+  skill_prog = "Programming",
+  skill_ml = "Machine learning",
+  skill_stats = "Statistics",
+  skill_fin = "Finance",
+  skill_esg = "Sustainability (ESG)",
+  skill_viz = "Visualisation",
+  skill_comm = "Communication"
+)
+
+# ------------------------------------------------------------
+# Plot formatting
+# ------------------------------------------------------------
+
+clean <- function(p, h = 340) {
+
+  p %>%
+    layout(
+      font = list(
+        family = "system-ui, sans-serif",
+        size = 12
+      ),
+      margin = list(t = 50),
+      legend = list(
+        orientation = "h",
+        x = 0,
+        y = 1.02,
+        xanchor = "left",
+        yanchor = "bottom"
+      ),
+      paper_bgcolor = "rgba(0,0,0,0)",
+      plot_bgcolor = "rgba(0,0,0,0)"
+    ) %>%
+    config(displayModeBar = FALSE)
+}
+
+# ------------------------------------------------------------
+# Headline numbers
+# ------------------------------------------------------------
+
+n_students <- nrow(everyone)
+
+teams_full <- sum(team_summary$profiles_covered == K)
+
+cv_pct <- round(100 * cv_acc)
+
+base_pct <- round(100 * baseline)
+
+tree_cv_acc <- mean(cv_tree == mod$pref_role)
+
+# ------------------------------------------------------------
+# Profile-role agreement
+# ------------------------------------------------------------
+
+profile_role <- table(mod$profile, mod$pref_role)
+
+matches <- c(
+  "Quant-heavy" = "Coder",
+  "Finance/ESG domain" = "Finance/ESG analyst",
+  "Communicators" = "Presenter"
+)
+
+agree <- sum(vapply(names(matches), function(profile) {
+
+  role <- matches[[profile]]
+
+  if (
+    profile %in% rownames(profile_role) &&
+    role %in% colnames(profile_role)
+  ) {
+    as.integer(profile_role[profile, role])
+  } else {
+    0L
+  }
+
+}, integer(1)))
+
+# Identify straight-liner dynamically
+straight_ids <- paste(straight, collapse = ", ")
+
+# Number of proposed teams
+team_count <- n_teams
+```
+
+```{r answer}
+
+div(
+  class = "alert alert-primary",
+  style = "font-size: 1.1rem;",
+
+
+  sprintf(
+    paste0(
+      "The class falls into %d skill profiles ",
+      "(quants, finance/ESG specialists and communicators). ",
+      "We propose %d teams of four that aim to mix all %d profiles. ",
+      "The skill answers predict a student's preferred role ",
+      "correctly about %d times in 10. "
+      #"Students should therefore be consulted before finalising teams."
+    ),
+    K,
+    team_count,
+    K,
+    round(cv_pct / 10)
+  )
+)
+
+```
+
+```{r value-boxes}
+
+layout_columns(
+  fill = FALSE,
+
+  value_box(
+    title = "Skill profiles found",
+    value = K,
+
+    p(
+      sprintf(
+        "Quant-heavy %d | Finance/ESG %d | Communicators %d",
+
+        sum(mod$profile == "Quant-heavy"),
+
+        sum(mod$profile == "Finance/ESG domain"),
+
+        sum(mod$profile == "Communicators")
+      )
+    ),
+
+    theme = "primary"
+  ),
+
+  value_box(
+    title = "Proposed teams",
+
+    value = sprintf("%d teams of 4", team_count),
+
+    p(
+      sprintf(
+        "%d of %d contain all %d profiles",
+        teams_full,
+        team_count,
+        K
+      )
+    ),
+
+    theme = "secondary"
+  ),
+
+  value_box(
+    title = "Preferred role predicted",
+
+    value = sprintf("%d%%", cv_pct),
+
+    p(
+      sprintf(
+        "vs %d%% by always guessing the most common role",
+        base_pct
+      )
+    ),
+
+    theme = "light"
+  )
+)
+
+```
+
+```{r key-figure}
+
+# ============================================================
+# KEY FIGURE: STUDENT SKILL PROFILES
+# ============================================================
+
+cent_long <- data.frame(
+
+  profile = rep(
+    cent$profile,
+    times = length(skill_cols)
+  ),
+
+  size = rep(
+    cent$size,
+    times = length(skill_cols)
+  ),
+
+  skill = factor(
+    rep(skill_names[skill_cols], each = K),
+    levels = skill_names
+  ),
+
+  mean = round(
+    as.vector(as.matrix(cent[skill_cols])),
+    2
+  )
+)
+
+cent_long$profile <- factor(
+  cent_long$profile,
+  levels = names(col_profile)
+)
+
+p_key <- plot_ly(
+
+  cent_long,
+
+  x = ~skill,
+  y = ~mean,
+
+  color = ~profile,
+  colors = col_profile,
+
+  type = "bar",
+
+  text = ~sprintf(
+    "%s (%d students)<br>%s: %.2f",
+    profile,
+    size,
+    skill,
+    mean
+  ),
+
+  hoverinfo = "text",
+  textposition = "none"
+
+) %>%
+
+  layout(
+    barmode = "group",
+    bargap = 0.25,
+
+    yaxis = list(
+      title = "Average self-rating (1 to 5)",
+      range = c(0, 5),
+      gridcolor = "#eeeeee"
+    ),
+
+    xaxis = list(title = "")
+  ) %>%
+
+  clean(380)
+
+
+card(
+
+  full_screen = TRUE,
+
+  card_header(
+    strong("The key figure: three student profiles"),
+
+    span(
+      class = "text-muted",
+      "Average self-rating per skill in each k-means cluster"
+    )
+  ),
+
+  p_key,
+
+  card_footer(
+    sprintf(
+      paste0(
+        "k-means on the 7 scaled skills, k = %d, ",
+        "%d students. ",
+        "Straight-liner %s was excluded from modelling. ",
+        "Hover over a bar for the exact value."
+      ),
+      K,
+      nrow(mod),
+      straight_ids
+    )
+  )
+)
+
+```
+
+```{r tabs}
+
+# ============================================================
+# TAB 1: PROPOSED TEAMS
+# ============================================================
+
+roles_all <- dat[
+  c("student_id", "pref_role")
+]
+
+team_tbl <- merge(
+  everyone,
+  roles_all,
+  by = "student_id"
+)
+
+team_tbl <- team_tbl[
+  order(team_tbl$team, team_tbl$profile),
+]
+
+
+# ------------------------------------------------------------
+# Team profile counts
+# ------------------------------------------------------------
+
+team_counts <- as.data.frame(
+  table(
+    team = team_tbl$team,
+    profile = team_tbl$profile
+  )
+)
+
+team_ids <- aggregate(
+  student_id ~ team + profile,
+  team_tbl,
+  paste,
+  collapse = ", "
+)
+
+team_counts <- merge(
+  team_counts,
+  team_ids,
+  all.x = TRUE
+)
+
+team_counts$label <- paste(
+  "Team",
+  team_counts$team
+)
+
+team_counts$label <- factor(
+  team_counts$label,
+  levels = paste("Team", seq_len(team_count))
+)
+
+
+# ------------------------------------------------------------
+# Team composition chart
+# ------------------------------------------------------------
+
+p_teams <- plot_ly(
+
+  team_counts,
+
+  x = ~label,
+  y = ~Freq,
+
+  color = ~profile,
+  colors = col_profile,
+
+  type = "bar",
+
+  text = ~ifelse(
+    Freq > 0,
+    sprintf(
+      "%s<br>%s: %s",
+      label,
+      profile,
+      student_id
+    ),
+    ""
+  ),
+
+  hoverinfo = "text",
+  textposition = "none",
+
+  marker = list(
+    line = list(
+      color = "white",
+      width = 2
+    )
+  )
+
+) %>%
+
+  layout(
+    barmode = "stack",
+
+    yaxis = list(
+      title = "Students",
+      dtick = 1,
+      gridcolor = "#eeeeee"
+    ),
+
+    xaxis = list(title = "")
+  ) %>%
+
+  clean()
+
+
+# ------------------------------------------------------------
+# Team table
+# ------------------------------------------------------------
+
+dt_teams <- datatable(
+
+  setNames(
+    team_tbl[
+      c(
+        "team",
+        "student_id",
+        "profile",
+        "pref_role"
+      )
+    ],
+
+    c(
+      "Team",
+      "Student ID",
+      "Profile (k-means)",
+      "Role they chose"
+    )
+  ),
+
+  rownames = FALSE,
+
+  style = "default",
+
+  fillContainer = FALSE,
+
+  options = list(
+    pageLength = 8,
+    dom = "ftip"
+  )
+)
+
+
+tab_teams <- nav_panel(
+
+  "Proposed teams",
+
+  p(
+    strong("Rule: "),
+
+    paste0(
+      "Teams of four are constructed by assigning ",
+      "students cluster by cluster, starting with ",
+      "the smallest cluster, to the smallest team ",
+      "that does not yet contain their profile."
+    )
+  ),
+
+  layout_columns(
+
+    col_widths = c(5, 7),
+
+    card(
+      card_header(
+        "Profiles in each team (hover for student IDs)"
+      ),
+      p_teams
+    ),
+
+    card(
+      card_header(
+        "Team list, anonymous IDs only"
+      ),
+      dt_teams
+    )
+  ),
+
+  p(
+    class = "text-muted",
+
+    sprintf(
+      paste0(
+        "%s answered 5 to every skill. ",
+        "Their team placement should be reviewed manually."
+      ),
+      straight_ids
+    )
+  )
+)
+
+
+# ============================================================
+# TAB 2: PROFILES VS PREFERRED ROLES
+# ============================================================
+
+xt <- as.data.frame(
+  table(
+    profile = mod$profile,
+    role = mod$pref_role
+  )
+)
+
+
+p_roles <- plot_ly(
+
+  xt,
+
+  y = ~profile,
+  x = ~Freq,
+
+  color = ~role,
+  colors = col_role,
+
+  type = "bar",
+  orientation = "h",
+
+  text = ~sprintf(
+    "%s<br>chose %s: %.0f",
+    profile,
+    role,
+    Freq
+  ),
+
+  hoverinfo = "text",
+  textposition = "none",
+
+  marker = list(
+    line = list(
+      color = "white",
+      width = 2
+    )
+  )
+
+) %>%
+
+  layout(
+    barmode = "stack",
+
+    xaxis = list(
+      title = "Students",
+      gridcolor = "#eeeeee"
+    ),
+
+    yaxis = list(title = "")
+  ) %>%
+
+  clean()
+
+
+# ------------------------------------------------------------
+# Student scatter plot
+# ------------------------------------------------------------
+
+set.seed(SEED)
+
+sc <- mod
+
+sc$tx <- sc$tech_score +
+  runif(nrow(sc), -0.25, 0.25)
+
+sc$dx <- sc$domain_score +
+  runif(nrow(sc), -0.25, 0.25)
+
+
+p_scatter <- plot_ly(
+
+  sc,
+
+  x = ~tx,
+  y = ~dx,
+
+  color = ~profile,
+  colors = col_profile,
+
+  type = "scatter",
+  mode = "markers",
+
+  marker = list(
+    size = 10,
+    opacity = 0.85,
+
+    line = list(
+      color = "white",
+      width = 1.5
+    )
+  ),
+
+  text = ~sprintf(
+    paste0(
+    "%s (%s)<br>",
+    "Technical: %.0f<br>",
+    "Domain: %.0f<br>",
+    "Communication: %.0f<br>",
+    "Preferred role: %s"
+  ),
+  student_id,
+  profile,
+  tech_score,
+  domain_score,
+  comm_score,
+  pref_role
+),
+  hoverinfo = "text"
+
+) %>%
+
+  layout(
+
+    xaxis = list(
+      title = "Technical score (3 to 15)",
+      gridcolor = "#eeeeee"
+    ),
+
+    yaxis = list(
+      title = "Finance/ESG score (2 to 10)",
+      gridcolor = "#eeeeee"
+    )
+  ) %>%
+
+  clean()
+
+
+tab_roles <- nav_panel(
+
+  "Profiles vs chosen roles",
+
+  p(
+    sprintf(
+      paste0(
+        "The clusters were identified without using ",
+        "preferred roles. Nevertheless, %d of %d students ",
+        "belong to the profile corresponding to their ",
+        "chosen role (%d%%)."
+      ),
+
+      agree,
+      nrow(mod),
+      round(100 * agree / nrow(mod))
+    )
+  ),
+
+  layout_columns(
+
+    col_widths = c(6, 6),
+
+    card(
+      card_header(
+        "Preferred roles within each student profile"
+      ),
+      p_roles
+    ),
+
+    card(
+      card_header(
+        "Student skill profiles"
+      ),
+      p_scatter
+    )
+  )
+)
+
+
+# ============================================================
+# TAB 3: MODEL RELIABILITY
+# ============================================================
+
+acc <- data.frame(
+
+  model = factor(
+    c(
+      "Baseline guess",
+      "Single tree",
+      "Random forest"
+    ),
+
+    levels = c(
+      "Baseline guess",
+      "Single tree",
+      "Random forest"
+    )
+  ),
+
+  value = round(
+    100 * c(
+      baseline,
+      tree_cv_acc,
+      cv_acc
+    ),
+    1
+  ),
+
+  col = c(
+    "#b5b5b5",
+    "#84b9f3",
+    "#257de0"
+  )
+)
+
+
+# ------------------------------------------------------------
+# Accuracy comparison
+# ------------------------------------------------------------
+
+p_acc <- plot_ly(
+
+  acc,
+
+  y = ~model,
+  x = ~value,
+
+  type = "bar",
+  orientation = "h",
+
+  marker = list(
+    color = ~col
+  ),
+
+  text = ~sprintf(
+    "%.1f%%",
+    value
+  ),
+
+  textposition = "outside",
+
+  textfont = list(
+    color = "#333333"
+  ),
+
+  hoverinfo = "text",
+
+  hovertext = ~sprintf(
+    "%s: %.1f%% correct",
+    model,
+    value
+  )
+
+) %>%
+
+  layout(
+
+    xaxis = list(
+      title = "Correct predictions, 5-fold CV (%)",
+      range = c(0, 100),
+      gridcolor = "#eeeeee"
+    ),
+
+    yaxis = list(title = "")
+  ) %>%
+
+  clean() %>%
+
+  layout(margin = list(t = 10))
+
+
+# ------------------------------------------------------------
+# Recall by preferred role
+# ------------------------------------------------------------
+
+rc <- data.frame(
+
+  role = rownames(per_class),
+
+  n = per_class$n_students,
+
+  recall = round(
+    100 * per_class$recall
+  )
+)
+
+rc$role <- factor(
+  rc$role,
+  levels = rc$role[order(rc$recall)]
+)
+
+
+p_recall <- plot_ly(
+
+  rc,
+
+  y = ~role,
+  x = ~recall,
+
+  color = ~role,
+  colors = col_role,
+
+  type = "bar",
+  orientation = "h",
+
+  showlegend = FALSE,
+
+  text = ~sprintf(
+    "%.0f%% of %.0f",
+    recall,
+    n
+  ),
+
+  textposition = "outside",
+
+  textfont = list(
+    color = "#333333"
+  ),
+
+  hoverinfo = "text",
+
+  hovertext = ~sprintf(
+    "%s: %.0f%% found (%.0f students)",
+    role,
+    recall,
+    n
+  )
+
+) %>%
+
+  layout(
+
+    xaxis = list(
+      title = "Recall (%)",
+      range = c(0, 125),              # room for the "89% of 18" label
+      tickvals = c(0, 25, 50, 75, 100),
+      gridcolor = "#eeeeee"
+    ),
+
+    yaxis = list(title = "")
+  ) %>%
+
+  clean() %>%
+
+  layout(margin = list(t = 10))
+
+
+# ------------------------------------------------------------
+# Confusion matrix
+# ------------------------------------------------------------
+
+cm_df <- as.data.frame.matrix(cm)
+
+cm_df <- cbind(
+  `Predicted (rows) / Actual (columns)` = rownames(cm_df),
+  cm_df
+)
+
+dt_cm <- datatable(
+
+  cm_df,
+
+  rownames = FALSE,
+
+  height = "auto",
+
+  style = "default",
+
+  fillContainer = FALSE,
+
+  options = list(
+    dom = "t",
+    ordering = FALSE
+  )
+)
+
+
+tab_rel <- nav_panel(
+
+  "How reliable is it?",
+
+  layout_columns(
+
+    col_widths = c(6, 6),
+
+    card(
+
+      card_header(
+        "Prediction accuracy against the baseline"
+      ),
+
+      p_acc,
+
+      card_footer(
+        sprintf(
+          paste0(
+            "Training accuracy is %d%%, but that is memorising, not performance. ",
+            "The 80/20 test set contained only %d students, ",
+            "so the chart uses 5-fold cross-validation."
+          ),
+
+          round(100 * train_acc),
+          nrow(test)
+        )
+      )
+    ),
+
+    card(
+
+      card_header(
+        "Which preferred roles can the model recognise?"
+      ),
+
+      p_recall,
+
+      card_footer(
+        paste0(
+          "Recall measures the proportion of students ",
+          "in each role correctly identified by the model."
+        )
+      )
+    )
+  ),
+
+  card(
+
+    card_header(
+      "Random forest confusion matrix: 5-fold cross-validation"
+    ),
+
+    dt_cm
+  )
+)
+
+
+
+# ============================================================
+# TAB 4: LIMITATIONS
+# ============================================================
+
+tab_limits <- nav_panel(
+
+  "What this cannot tell us",
+
+  tags$ul(
+
+    tags$li(
+      strong("Synthetic data. "),
+      paste0(
+        "The class was simulated rather than observed. ",
+        "The patterns reflect the assumptions used ",
+        "to generate the data."
+      )
+    ),
+
+    tags$li(
+      strong("Self-reported skills. "),
+      paste0(
+        "Ratings reflect perceived ability and confidence, ",
+        "not independently tested competence."
+      )
+    ),
+
+    tags$li(
+      strong("One simulated class. "),
+      paste0(
+        "The findings cannot be generalised ",
+        "to real student populations."
+      )
+    ),
+
+    tags$li(
+      strong("Small sample. "),
+      sprintf(
+        paste0(
+          "With %d modelling observations, ",
+          "one additional correct prediction corresponds ",
+          "to %.1f percentage points of overall accuracy. ",
+          "The decision-tree root also changed when ",
+          "five students were removed."
+        ),
+
+        nrow(mod),
+        100 / nrow(mod)
+      )
+    ),
+
+    tags$li(
+      strong("No causal claims. "),
+      paste0(
+        "An association between a skill rating ",
+        "and a preferred role does not establish causation."
+      )
+    ),
+
+    tags$li(
+      strong("Overlapping profiles. "),
+      paste0(
+        "Cluster membership summarises tendencies. ",
+        "It should not be interpreted as a fixed ",
+        "classification of students."
+      )
+    )
+  ),
+
+  div(
+
+    class = "alert alert-warning",
+
+    strong("Recommendation: "),
+
+    paste0(
+      "Use the proposed team list as a starting point. ",
+      "discuss preferred roles with students, ",
+      "and allow adjustments where necessary."
+    )
+  )
+)
+
+
+# ============================================================
+# DISPLAY ALL DASHBOARD TABS
+# For excution, install the required packages using:
+# install.packages(c("rmarkdown", "knitr", "bslib", "shiny",
+#                  "plotly", "DT", "htmltools"))
+# Where necessary, set the CRAN mirror to a reliable source using:
+# options(repos = c(CRAN = "https://cloud.r-project.org"))
+# render the dashboard to HTML using:
+# rmarkdown::render("team_dashboard.Rmd")
+# Open the dashboard in your browser using:
+# browseURL("team_dashboard.html")
+# ============================================================
+
+navset_card_tab(
+  tab_teams,
+  tab_roles,
+  tab_rel,
+  tab_limits
+)
+
+```
+
+<p class="text-muted small">
+Built in R using <code>team_game_data.csv</code> and
+<code>team_profiles.R</code> (seed 20).
+Student identities are represented by anonymous IDs.
+</p>

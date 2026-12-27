@@ -1,0 +1,269 @@
+
+=== STEP 1: Question : which students have similar profiles, and can we see it? === 
+
+--- Step 1: dictionary --- 
+                      business      column                         type 
+1           Who is the student  student_id               ID (character) 
+2         Where they come from  background               nominal factor 
+3         Can they handle data  skill_prog ordinal 1-5, used as numeric 
+4               Can they model    skill_ml ordinal 1-5, used as numeric 
+5   Can they test a hypothesis skill_stats ordinal 1-5, used as numeric 
+6         Do they know markets   skill_fin ordinal 1-5, used as numeric 
+7  Do they know sustainability   skill_esg ordinal 1-5, used as numeric 
+8        Can they show results   skill_viz ordinal 1-5, used as numeric 
+9      Can they tell the story  skill_comm ordinal 1-5, used as numeric 
+10        What they want to do   pref_role      nominal factor (target) 
+11   What they want to work on       topic               nominal factor 
+12                   Free text  superpower                        text  
+
+=== DATA QUALITY === 
+Rows in export: 45 | unique students: 44 
+Duplicated respondent(s): S17 -> keep the latest submission 
+
+--- Missing answers per skill --- 
+   skill_ml skill_stats   skill_esg   skill_viz  
+          1           1           1           2  
+Students with a missing answer: S22, S35, S37, S10, S33 -> filled with the column median (rounded); too few rows to drop them 
+Straight-liner(s) (5 to everything): S31 -> kept in the team list, excluded from the models (gives no information on profile) 
+Students in the modelling set: 43 
+
+--- Top 5 by total_score, ties included (the teacher's 'strongest student') --- 
+   student_id total_score tech_score tech_ratio 
+38        S18          31         15      0.484 
+27        S13          27         11      0.407 
+4         S34          26         14      0.538 
+15        S06          26         13      0.500 
+31        S23          26         12      0.462 
+8         S14          26          9      0.346 
+43        S04          26          9      0.346 
+
+--- Top 5 by tech_score, ties included (the team's 'who should code') --- 
+   student_id total_score tech_score tech_ratio 
+38        S18          31         15      0.484 
+45        S11          23         14      0.609 
+4         S34          26         14      0.538 
+14        S25          22         13      0.591 
+15        S06          26         13      0.500 
+Top coders who are also in the total_score list: 3 of 5 (S18, S34, S06) 
+
+--- All skill answers pooled (1-5) --- 
+ 
+ 1  2  3  4  5  
+21 80 65 97 45  
+
+=== STEP 2: REPRODUCIBILITY === 
+Generating the data twice with seed 20 gives identical data: TRUE 
+Running k-means twice with the seed gives identical clusters: TRUE 
+
+=== STEP 3: DISTRIBUTIONS === 
+
+--- Mean, median and shape per skill --- 
+            mean median skewness n_low_1_2 n_mid_3 n_high_4_5 
+skill_prog  3.28      4    -0.18        15       6         22 
+skill_ml    2.72      2     0.34        24       4         15 
+skill_stats 3.12      3     0.13        14      12         17 
+skill_fin   3.14      3    -0.08        14      12         17 
+skill_esg   3.23      3    -0.19        12      11         20 
+skill_viz   3.44      4    -0.46         7      12         24 
+skill_comm  3.26      3    -0.07        15       8         20 
+
+--- Frequency table: background --- 
+ 
+         Business/Management               CS/Engineering  
+                           9                            6  
+Environmental/Social science            Finance/Economics  
+                           7                           15  
+            Maths/Statistics  
+                           6  
+
+--- Frequency table: pref_role --- 
+ 
+              Coder Finance/ESG analyst           Presenter        Project lead  
+                 18                  11                  12                   2  
+FLAG (<3 students, cannot be predicted): Project lead 
+
+--- Frequency table: topic --- 
+ 
+         Climate risk           ESG ratings           Green bonds  
+                    6                     6                    10  
+     Impact investing Nature & biodiversity  
+                   12                     9  
+
+--- pref_role: observed vs equal shares --- 
+               Coder Finance/ESG analyst Presenter Project lead 
+observed        18.0                11.0      12.0          2.0 
+expected_equal  10.8                10.8      10.8         10.8 
+Chi-square test against equal shares: p = 0.0072 (one class is one sample of possible classes) 
+total_score: mean = 22.19, median = 22 
+skill_prog : mean = 3.28, median = 4 
+
+--- skill_prog counts (1-5) --- 
+ 
+ 1  2  3  4  5  
+ 3 12  6 14  8  
+
+=== STEP 4: RELATIONSHIPS === 
+skill_prog   vs skill_ml     Pearson r =  0.71 | Spearman =  0.72 
+skill_fin    vs skill_esg    Pearson r =  0.58 | Spearman =  0.58 
+tech_score   vs comm_score   Pearson r = -0.40 | Spearman = -0.42 
+Slope comm_score ~ tech_score = -0.25, 95% CI [-0.42, -0.07], n = 43 
+
+=== STEP 5: DECISION TREE === 
+Root node as a sentence: IF a student rates their communication at 4 or below, THEN they most likely want the role 'Coder'; OTHERWISE 'Presenter'. 
+
+--- Class counts in the training set --- 
+ 
+              Coder Finance/ESG analyst           Presenter        Project lead  
+                 14                   9                  10                   2  
+Gini(root) = 1 - sum(p^2) = 1 - (0.400^2 + 0.257^2 + 0.286^2 + 0.057^2) = 0.689 
+Root split, full training set : skill_comm 
+Root split, 5 rows removed    : skill_prog 
+
+--- Root variable over 50 repeats of 'remove 5 rows' --- 
+roots 
+skill_comm skill_prog   skill_ml  
+        30         16          4  
+
+=== STEP 6: RANDOM FOREST === 
+
+--- Importance (mean decrease in accuracy) --- 
+ skill_comm  skill_prog   skill_viz    skill_ml skill_stats   skill_esg  
+      14.23       13.30       11.67       10.94        9.08        4.27  
+  skill_fin  
+       1.43  
+Most important skill: skill_comm 
+
+--- Most important skill over 50 refits of the forest --- 
+top_imp 
+skill_comm skill_prog  
+        31         19  
+OOB error at ntree = 25: 0.400 | 100: 0.314 | 500: 0.343 
+  = 14 / 11 / 12 of 35 students wrong 
+If everyone answered 3: tree splits = 0; it predicts 'Coder' for everyone, accuracy = share of that role = 0.4. 500 trees cannot help: no tree can split on a constant. 
+
+=== STEP 7: K-MEANS === 
+
+--- k-means for k = 2..5 --- 
+  k within_SS between_over_total avg_silhouette 
+1 2     199.7              0.321          0.272 
+2 3     147.3              0.499          0.291 
+3 4     124.6              0.576          0.263 
+4 5     110.7              0.623          0.230 
+
+--- Cluster centroids (original 1-5 units) --- 
+  cluster            profile size skill_prog skill_ml skill_stats skill_fin 
+1       1        Quant-heavy   16        4.5     4.06        3.62      2.38 
+2       2      Communicators   15        2.2     1.73        2.27      3.13 
+3       3 Finance/ESG domain   12        3.0     2.17        3.50      4.17 
+  skill_esg skill_viz skill_comm 
+1      2.50      3.62       2.44 
+2      3.47      4.00       4.53 
+3      3.92      2.50       2.75 
+
+--- Cluster averages in standard deviations (tech / domain / comm) --- 
+   tech domain  comm 
+1  0.84  -0.65 -0.21 
+2 -0.84   0.12  0.84 
+3 -0.08   0.73 -0.77 
+Share of total variance carried by total_score (unscaled): 0.49 
+
+--- UNSCALED with total_score: mean total_score per cluster --- 
+   1    2    3  
+26.1 20.2 21.8  
+
+--- SCALED with total_score: mean total_score per cluster --- 
+   1    2    3  
+24.3 19.8 22.0  
+R-squared of total_score on cluster | unscaled: 0.65 | scaled: 0.41 | 7 skills only: 0.07 
+
+--- Cluster vs pref_role --- 
+                    pref_role 
+profile              Coder Finance/ESG analyst Presenter Project lead 
+  Quant-heavy           13                   0         1            2 
+  Finance/ESG domain     5                   7         0            0 
+  Communicators          0                   4        11            0 
+
+--- Team composition by profile --- 
+    profile 
+team Quant-heavy Finance/ESG domain Communicators 
+  1            1                  2             1 
+  2            1                  1             2 
+  3            1                  1             2 
+  4            1                  1             2 
+  5            1                  1             2 
+  6            2                  1             1 
+  7            2                  1             1 
+  8            2                  1             1 
+  9            2                  1             1 
+  10           2                  1             1 
+  11           2                  1             1 
+Straight-liner S31 placed by nearest centroid in: Quant-heavy 
+
+--- Proposed teams (11 teams, IDs only) --- 
+   team      student_id profiles_covered 
+1     1 S27 S05 S28 S37                3 
+2     2 S15 S07 S41 S24                3 
+3     3 S11 S39 S20 S12                3 
+4     4 S23 S02 S09 S40                3 
+5     5 S25 S38 S19 S10                3 
+6     6 S29 S33 S13 S03                3 
+7     7 S32 S44 S22 S21                3 
+8     8 S34 S36 S01 S04                3 
+9     9 S06 S18 S14 S17                3 
+10   10 S26 S31 S08 S43                3 
+11   11 S30 S35 S16 S42                3 
+Teams covering all 3 profiles: 11 of 11 
+
+--- Team check: a self-rating of 4+ and a volunteer for each role? --- 
+   team coder4 domain4 present4 wants_coder wants_analyst wants_presenter 
+1     1   TRUE    TRUE     TRUE        TRUE          TRUE           FALSE 
+2     2   TRUE    TRUE     TRUE       FALSE          TRUE            TRUE 
+3     3   TRUE    TRUE     TRUE        TRUE          TRUE            TRUE 
+4     4   TRUE    TRUE     TRUE        TRUE          TRUE            TRUE 
+5     5   TRUE    TRUE     TRUE        TRUE          TRUE            TRUE 
+6     6   TRUE    TRUE     TRUE        TRUE          TRUE           FALSE 
+7     7   TRUE    TRUE     TRUE        TRUE         FALSE            TRUE 
+8     8   TRUE    TRUE     TRUE        TRUE         FALSE            TRUE 
+9     9   TRUE    TRUE     TRUE        TRUE          TRUE           FALSE 
+10   10   TRUE    TRUE     TRUE        TRUE          TRUE            TRUE 
+11   11   TRUE    TRUE     TRUE        TRUE         FALSE            TRUE 
+Teams with a 4+ self-rating in all three areas: 11 of 11 
+Teams with a volunteer for all three roles: 4 of 11 
+
+=== STEP 8: EVALUATION === 
+Training set: 35 students | test set: 8 students 
+One misclassified test student moves accuracy by 12.5 points (> 3) -> switch to 5-fold cross-validation 
+80/20 test accuracy (unreliable, shown for completeness): 0.875 
+BASELINE: always predict 'Coder' -> accuracy 0.419 
+
+--- Confusion matrix, random forest, 5-fold CV --- 
+                     Actual 
+Predicted             Coder Finance/ESG analyst Presenter Project lead 
+  Coder                  16                   2         2            2 
+  Finance/ESG analyst     2                   6         1            0 
+  Presenter               0                   3         9            0 
+  Project lead            0                   0         0            0 
+
+--- Per-class precision and recall (NaN = role never predicted) --- 
+                    n_students precision recall 
+Coder                       18      0.73   0.89 
+Finance/ESG analyst         11      0.67   0.55 
+Presenter                   12      0.75   0.75 
+Project lead                 2       NaN   0.00 
+Students in the confusion matrix: 43 of 43 
+Test-set roles in the 80/20 split: Coder 4, Finance/ESG analyst 2, Presenter 2, Project lead 0 
+Worst recall: 'Project lead' | smallest class: 'Project lead' 
+Random forest TRAINING accuracy : 1 (memorised, not performance) 
+Random forest 5-fold CV accuracy: 0.721 
+Single tree   5-fold CV accuracy: 0.698 
+Correct out of 43: forest 31, tree 30, baseline 18 
+One student moves CV accuracy by 2.3 points 
+Baseline accuracy               : 0.419 
+
+--- 5-fold CV repeated 20 times with new folds --- 
+     forest  tree 
+mean  0.779 0.702 
+min   0.721 0.628 
+max   0.837 0.814 
+
+Done. Figures in figures/, numbers in results/memo_numbers.txt 
